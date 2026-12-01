@@ -21,6 +21,8 @@ export class Trip {
     if (this.state === 'running') return;
     this.state = 'running';
     this.runStart = now;
+    // The speed from before a pause is stale: show 0 until the first new fix.
+    this.currentKmh = 0;
   }
 
   pause(now: number): void {

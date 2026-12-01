@@ -25,6 +25,17 @@ describe('Trip', () => {
     expect(s.avgKmh).toBeCloseTo(36, 9);
   });
 
+  it('resuming clears the stale speed from before the pause', () => {
+    const t = new Trip();
+    t.start(0);
+    t.update(80, 100);
+    t.pause(10_000);
+    expect(t.snapshot(11_000).currentKmh).toBe(80); // frozen while paused
+    t.start(20_000);
+    expect(t.snapshot(20_000).currentKmh).toBe(0);
+    expect(t.snapshot(20_000).maxKmh).toBe(80); // max survives the resume
+  });
+
   it('does not add distance while the filtered speed is 0', () => {
     const t = new Trip();
     t.start(0);
