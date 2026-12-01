@@ -69,4 +69,37 @@ describe('FixGate', () => {
     expect(a.distanceM).toBe(0);
     expect(a.speedMs).toBe(0);
   });
+
+  it('does not use a timestamp-rejected fix as the previous one', () => {
+    const gate = new FixGate();
+    gate.evaluate(fix({ lat: 0, timestamp: 10_000 }));
+    expect(gate.evaluate(fix({ lat: 1, timestamp: 5_000 }))).toBeNull();
+    const a = gate.evaluate(fix({ lat: 0.001, timestamp: 20_000 }))!;
+    // Still measured from the accepted fix at lat 0, 10 s earlier.
+    expect(a.distanceM).toBeGreaterThan(100);
+    expect(a.distanceM).toBeLessThan(120);
+    expect(Math.abs(a.speedMs - 11.1) / 11.1).toBeLessThan(0.05);
+  });
+
+  it('reset() makes the next fix a first fix again', () => {
+    const gate = new FixGate();
+    gate.evaluate(fix({ lat: 0, timestamp: 1_000 }));
+    gate.reset();
+    const a = gate.evaluate(fix({ lat: 1, timestamp: 1 }));
+    expect(a).not.toBeNull();
+    expect(a!.distanceM).toBe(0);
+    expect(a!.speedMs).toBe(0);
+  });
+
+  it('ignores a negative or NaN reported speed and falls back to the haversine speed', () => {
+    const negative = new FixGate();
+    negative.evaluate(fix({ lat: 0, timestamp: 0 }));
+    const a = negative.evaluate(fix({ lat: 0.001, timestamp: 10_000, speed: -1 }))!;
+    expect(Math.abs(a.speedMs - 11.1) / 11.1).toBeLessThan(0.05);
+
+    const nan = new FixGate();
+    nan.evaluate(fix({ lat: 0, timestamp: 0 }));
+    const b = nan.evaluate(fix({ lat: 0.001, timestamp: 10_000, speed: NaN }))!;
+    expect(Math.abs(b.speedMs - 11.1) / 11.1).toBeLessThan(0.05);
+  });
 });
