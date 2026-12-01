@@ -34,4 +34,24 @@ describe('SpeedAlert', () => {
     a.reset();
     expect(a.check(100, 90, 1).vibrate).toBe(true);
   });
+
+  it('clears when the threshold is raised above the speed', () => {
+    const a = new SpeedAlert();
+    expect(a.check(100, 90, 0)).toEqual({ active: true, vibrate: true });
+    expect(a.check(100, 120, 1000)).toEqual({ active: false, vibrate: false });
+  });
+
+  it('clears when the threshold is removed and activates again when it returns', () => {
+    const a = new SpeedAlert();
+    expect(a.check(100, 90, 0)).toEqual({ active: true, vibrate: true });
+    expect(a.check(100, null, 1000)).toEqual({ active: false, vibrate: false });
+    // 4000 ms since the last vibration at 0, so the 3 s throttle has passed.
+    expect(a.check(100, 90, 4000)).toEqual({ active: true, vibrate: true });
+  });
+
+  it('a lowered threshold activates immediately and vibrates if the throttle allows', () => {
+    const a = new SpeedAlert();
+    expect(a.check(60, 90, 0)).toEqual({ active: false, vibrate: false });
+    expect(a.check(60, 50, 1000)).toEqual({ active: true, vibrate: true });
+  });
 });
