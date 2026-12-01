@@ -22,3 +22,7 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Agent plans (public repo: keep local)
+.claude/plans/
+.claude/agent-memory/
