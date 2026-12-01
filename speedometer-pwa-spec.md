@@ -180,7 +180,7 @@ Manual (real device, outdoors):
 ## 11. Done criteria
 
 - `bun run build` and `bun run test` pass.
-- Lighthouse PWA audit: installable, offline-capable.
+- Chrome DevTools > Application: the manifest is valid, the app is installable, and the service worker serves the app offline after first load (Lighthouse 12+ no longer has a PWA category).
 - Manual device checks in section 10 completed on one Android and one iOS device, with notes on the iOS background limitation.
 
 ## 12. Decisions taken
