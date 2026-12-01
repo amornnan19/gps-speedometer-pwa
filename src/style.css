@@ -277,7 +277,7 @@ input:focus-visible {
 
 .footer {
   grid-area: footer;
-  font-size: 0.95rem;
+  font-size: 0.85rem;
   color: var(--label);
   text-align: center;
 }
