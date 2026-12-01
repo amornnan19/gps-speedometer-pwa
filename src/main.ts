@@ -1,60 +1,151 @@
-import './style.css'
-import heroImg from './assets/hero.png'
-import typescriptLogo from './assets/typescript.svg'
-import viteLogo from './assets/vite.svg'
-import { setupCounter } from './counter.ts'
+import './style.css';
+import { SpeedAlert } from './alert.ts';
+import { createGps, type Accepted, type GpsError } from './gps.ts';
+import { SCENE_OPACITY, SCENE_OPACITY_ALERT, createScene } from './scene.ts';
+import { SpeedFilter, toKmh, type Unit } from './speed.ts';
+import { getLimitKmh, getUnit, setLimitKmh, setUnit } from './storage.ts';
+import { Trip } from './trip.ts';
+import { createUi } from './ui.ts';
+import { createWakeLock } from './wakelock.ts';
 
-document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
-<section id="center">
-  <div class="hero">
-    <img src="${heroImg}" class="base" width="170" height="179">
-    <img src="${typescriptLogo}" class="framework" alt="TypeScript logo"/>
-    <img src="${viteLogo}" class="vite" alt="Vite logo" />
-  </div>
-  <div>
-    <h1>Get started</h1>
-    <p>Edit <code>src/main.ts</code> and save to test <code>HMR</code></p>
-  </div>
-  <button id="counter" type="button" class="counter"></button>
-</section>
+const BG_NORMAL = '#000000';
+const BG_ALERT = '#8b0000';
+const FONT = 'ui-monospace, Menlo, Consolas, monospace';
 
-<div class="ticks"></div>
+const scene = createScene(document.querySelector<HTMLCanvasElement>('#scene')!, {
+  background: BG_NORMAL,
+  ink: '#e4e2dc',
+  fontFamily: FONT,
+});
+scene.setOpacity(SCENE_OPACITY);
 
-<section id="next-steps">
-  <div id="docs">
-    <svg class="icon" role="presentation" aria-hidden="true"><use href="/icons.svg#documentation-icon"></use></svg>
-    <h2>Documentation</h2>
-    <p>Your questions, answered</p>
-    <ul>
-      <li>
-        <a href="https://vite.dev/" target="_blank">
-          <img class="logo" src="${viteLogo}" alt="" />
-          Explore Vite
-        </a>
-      </li>
-      <li>
-        <a href="https://www.typescriptlang.org" target="_blank">
-          <img class="button-icon" src="${typescriptLogo}" alt="">
-          Learn more
-        </a>
-      </li>
-    </ul>
-  </div>
-  <div id="social">
-    <svg class="icon" role="presentation" aria-hidden="true"><use href="/icons.svg#social-icon"></use></svg>
-    <h2>Connect with us</h2>
-    <p>Join the Vite community</p>
-    <ul>
-      <li><a href="https://github.com/vitejs/vite" target="_blank"><svg class="button-icon" role="presentation" aria-hidden="true"><use href="/icons.svg#github-icon"></use></svg>GitHub</a></li>
-      <li><a href="https://chat.vite.dev/" target="_blank"><svg class="button-icon" role="presentation" aria-hidden="true"><use href="/icons.svg#discord-icon"></use></svg>Discord</a></li>
-      <li><a href="https://x.com/vite_js" target="_blank"><svg class="button-icon" role="presentation" aria-hidden="true"><use href="/icons.svg#x-icon"></use></svg>X.com</a></li>
-      <li><a href="https://bsky.app/profile/vite.dev" target="_blank"><svg class="button-icon" role="presentation" aria-hidden="true"><use href="/icons.svg#bluesky-icon"></use></svg>Bluesky</a></li>
-    </ul>
-  </div>
-</section>
+const trip = new Trip();
+const filter = new SpeedFilter();
+const alertState = new SpeedAlert();
+const wake = createWakeLock();
+let unit: Unit = getUnit();
+let limitKmh = getLimitKmh();
+let searching = false;
+let alertOn = false;
+let blocked = false; // unsupported or insecure: Start does nothing
+let tick: number | null = null;
 
-<div class="ticks"></div>
-<section id="spacer"></section>
-`
+const gps = createGps({ onFix, onRejected, onError });
+const ui = createUi(document.querySelector<HTMLElement>('#app')!, {
+  onToggleRun: toggleRun,
+  onReset: reset,
+  onUnit(u) {
+    unit = u;
+    setUnit(u);
+    render();
+  },
+  onLimit(kmh) {
+    limitKmh = kmh;
+    setLimitKmh(kmh);
+    const cur = trip.snapshot(Date.now());
+    setAlert(cur.state === 'running' && !searching && limitKmh !== null && cur.currentKmh > limitKmh);
+    render();
+  },
+  onRetry() {
+    ui.showError(null);
+    toggleRun();
+  },
+});
 
-setupCounter(document.querySelector<HTMLButtonElement>('#counter')!)
+function render() {
+  const snapshot = trip.snapshot(Date.now());
+  ui.render({ state: snapshot.state, unit, snapshot, limitKmh, alert: alertOn, searching });
+  ui.setWakeNotice(!wake.supported && snapshot.state === 'running');
+}
+
+function setAlert(active: boolean) {
+  if (active === alertOn) return;
+  alertOn = active;
+  scene.setBackground(active ? BG_ALERT : BG_NORMAL);
+  scene.setOpacity(active ? SCENE_OPACITY_ALERT : SCENE_OPACITY);
+}
+
+function stopTick() {
+  if (tick !== null) clearInterval(tick);
+  tick = null;
+}
+
+function onFix(a: Accepted) {
+  const filtered = filter.push(toKmh(a.speedMs));
+  trip.update(filtered, a.distanceM);
+  const { active, vibrate } = alertState.check(filtered, limitKmh, Date.now());
+  if (vibrate) navigator.vibrate?.(200);
+  setAlert(active);
+  searching = false;
+  scene.setSpeed(filtered);
+  render();
+}
+
+function onRejected() {
+  searching = true;
+  setAlert(false);
+  scene.setSpeed(0);
+  render();
+}
+
+function stopAll() {
+  gps.stop();
+  stopTick();
+  void wake.release();
+  scene.setRunning(false);
+  scene.setSpeed(0);
+}
+
+function onError(e: GpsError) {
+  if (e === 'timeout' || e === 'unavailable') {
+    onRejected();
+    return;
+  }
+  stopAll();
+  if (e === 'denied') {
+    trip.reset();
+    filter.reset();
+    alertState.reset();
+    searching = false;
+    setAlert(false);
+    render();
+    ui.showError('denied');
+  } else {
+    blocked = true;
+    ui.showError(e);
+  }
+}
+
+function toggleRun() {
+  if (blocked) return;
+  const { state } = trip.snapshot(Date.now());
+  if (state === 'running') {
+    trip.pause(Date.now());
+    stopAll();
+    setAlert(false);
+  } else {
+    trip.start(Date.now());
+    void wake.acquire();
+    scene.setRunning(true);
+    tick = window.setInterval(render, 1000);
+    filter.reset();
+    setAlert(false);
+    gps.start();
+  }
+  render();
+}
+
+function reset() {
+  stopAll();
+  trip.reset();
+  filter.reset();
+  alertState.reset();
+  searching = false;
+  setAlert(false);
+  render();
+}
+
+// Startup: show an unusable-environment error before the user taps anything.
+if (!window.isSecureContext) onError('insecure');
+else if (!('geolocation' in navigator)) onError('unsupported');
+render();

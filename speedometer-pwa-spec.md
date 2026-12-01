@@ -114,7 +114,7 @@ Reference for the look and the rendering technique: `/Users/amornnan/Documents/p
 - **Glyphs:** `.` `:` `·` `-` only, opacity set per glyph through `globalAlpha`, one ink colour on one background colour.
 - **Rendering:** one `<canvas>`, `position: fixed; inset: 0` behind the UI, no dependencies. The sky, tree lines and ground are rendered once into periodic canvases and scrolled each frame with `drawImage`; the frame loop is a handful of draw calls.
 - **Speed binding:** scroll offset advances by `dt × k × speedKmh` (clamped). At 0 km/h the scene stands still; in `idle` and `paused` it is frozen. Nearer layers scroll faster than far ones (parallax, ratio as in the reference).
-- **Alert colour:** background colour is changeable at runtime (`setBackground(color)`) without rebuilding the cached canvases: the periodic canvases are transparent except for glyphs, and the background is filled each frame.
+- **Alert colour:** background colour is changeable at runtime (`setBackground(color)`); the caches are rebuilt, which is acceptable because it only happens when the alert toggles, and must cost < 50 ms at 1080x2400.
 - **Legibility:** scene opacity is capped so the numerals keep contrast >= 7:1 against what is behind them. Verify this against the brightest area of the scene, not the average.
 - **Power:** the loop stops completely (no requestAnimationFrame) when the tab is hidden, when the state is not `running`, and the scene starts frozen when `prefers-reduced-motion: reduce` is set.
 - **Resize:** rebuild the caches on resize and orientation change (ResizeObserver), cap `devicePixelRatio` at 2.
@@ -180,7 +180,7 @@ Manual (real device, outdoors):
 ## 11. Done criteria
 
 - `bun run build` and `bun run test` pass.
-- Lighthouse PWA audit: installable, offline-capable.
+- Chrome DevTools > Application: the manifest is valid, the app is installable, and the service worker serves the app offline after first load (Lighthouse 12+ no longer has a PWA category).
 - Manual device checks in section 10 completed on one Android and one iOS device, with notes on the iOS background limitation.
 
 ## 12. Decisions taken
