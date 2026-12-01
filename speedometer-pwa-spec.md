@@ -15,6 +15,7 @@ A small installable PWA that shows the user's current speed from GPS, plus trip 
 - Speed limit alert (user-set threshold; vibration + screen color change)
 - Keep screen awake while a trip is running
 - Installable (manifest + service worker), works offline after first load
+- Full-screen animated ASCII background scene (roadside scenery) whose scroll speed follows the filtered speed (section 6.1)
 
 ### v2 (out of scope for now)
 
@@ -101,12 +102,28 @@ Single screen, portrait first, landscape supported.
 ```
 
 - Dark theme by default (reduces glare at night); high-contrast white-on-black numerals.
-- Alert state: full background red, numerals white.
+- Alert state: full background red, numerals white. The scene's background colour switches to red too (6.1).
 - Tabular-nums font feature so digits do not jitter in width.
+- The ASCII scene sits behind the whole UI (6.1). The speed numerals, stats and buttons are DOM elements layered on top, never drawn on the canvas.
+
+### 6.1 ASCII background scene
+
+Reference for the look and the rendering technique: `/Users/amornnan/Documents/project/amornnan/ascii-flight/AsciiVoyage.tsx` (a pirate ship on a lake). That file is a style example only. Do not copy its ship, hat or mascots.
+
+- **Theme:** roadside scenery in the same visual language: a misty sky of horizontal strokes and stipple, two tree lines at different depths, and a ground/road band of dotted strokes in the lower part. No ship, no mascot, no characters.
+- **Glyphs:** `.` `:` `·` `-` only, opacity set per glyph through `globalAlpha`, one ink colour on one background colour.
+- **Rendering:** one `<canvas>`, `position: fixed; inset: 0` behind the UI, no dependencies. The sky, tree lines and ground are rendered once into periodic canvases and scrolled each frame with `drawImage`; the frame loop is a handful of draw calls.
+- **Speed binding:** scroll offset advances by `dt × k × speedKmh` (clamped). At 0 km/h the scene stands still; in `idle` and `paused` it is frozen. Nearer layers scroll faster than far ones (parallax, ratio as in the reference).
+- **Alert colour:** background colour is changeable at runtime (`setBackground(color)`) without rebuilding the cached canvases: the periodic canvases are transparent except for glyphs, and the background is filled each frame.
+- **Legibility:** scene opacity is capped so the numerals keep contrast >= 7:1 against what is behind them. Verify this against the brightest area of the scene, not the average.
+- **Power:** the loop stops completely (no requestAnimationFrame) when the tab is hidden, when the state is not `running`, and the scene starts frozen when `prefers-reduced-motion: reduce` is set.
+- **Resize:** rebuild the caches on resize and orientation change (ResizeObserver), cap `devicePixelRatio` at 2.
+- **Font:** use the system monospace stack. No web font, to stay inside the 100 KB budget and keep offline simple. Glyph metrics are measured at runtime.
 
 ## 7. Tech stack
 
-- Vite + TypeScript, no UI framework (single screen; vanilla DOM is enough).
+- Vite + TypeScript, no UI framework (single screen; vanilla DOM is enough). The ASCII scene is plain Canvas 2D.
+- Package manager and script runner: bun (`bun install`, `bun run <script>`). `bun run test` runs Vitest; do not use `bun test` (bun's own runner).
 - `vite-plugin-pwa` (Workbox `generateSW`) for manifest + service worker.
 - Vitest for unit tests.
 - Deploy: any static host over HTTPS.
@@ -121,6 +138,7 @@ src/
   trip.ts            # state machine + stats accumulator (pure, no DOM)
   alert.ts           # threshold check + vibrate throttle
   wakelock.ts        # acquire / reacquire / release
+  scene.ts           # ASCII canvas background: periodic layers, scroll by speed, setBackground
   ui.ts              # DOM rendering, unit toggle, controls
   storage.ts         # localStorage: unit, threshold
   style.css
@@ -149,16 +167,19 @@ Unit (Vitest):
 - Trip: `running` → `paused` freezes elapsed time; average uses running time only; Reset zeroes everything.
 - Fix rejection: accuracy 80 m is discarded; timestamp delta 0 is discarded.
 - Alert: vibration is throttled to once per 3 s.
+- Scene: the scroll-offset function is pure (speed in, dt in, offset out) and tested: 0 km/h gives no movement; offset is monotonic in speed; a large dt is clamped.
 
 Manual (real device, outdoors):
 
 - Walk, then drive; compare against the car speedometer or another GPS app (±3 km/h expected).
 - Deny permission, then retry.
 - Install to the home screen; enable airplane mode with GPS on; the app still loads and measures.
+- Read the speed numerals in direct sunlight with the scene running; confirm the scene does not hurt legibility and the red alert state is obvious.
+- Run a 15 minute trip and check battery drain and device heat with the scene running.
 
 ## 11. Done criteria
 
-- `npm run build` and `npm test` pass.
+- `bun run build` and `bun run test` pass.
 - Lighthouse PWA audit: installable, offline-capable.
 - Manual device checks in section 10 completed on one Android and one iOS device, with notes on the iOS background limitation.
 
@@ -170,3 +191,6 @@ Manual (real device, outdoors):
 | `coords.speed` first, Haversine fallback | Haversine only       | Device-reported speed uses Doppler and is smoother        |
 | EMA smoothing                            | Kalman filter        | Good enough for display; far simpler                      |
 | No backend, no history in v1             | IndexedDB trips      | Keeps v1 small; history is the first v2 item              |
+| ASCII scene on canvas, behind DOM UI     | Draw numerals in the canvas | Numerals stay real text: crisp, selectable, `aria-live`, contrast under our control |
+| Roadside scenery scrolling with speed    | Lake/ship scene from the reference, mascots | The scene should say "moving", and the reference is only a style example |
+| bun as package manager                   | npm                  | Repo already has `bun.lock`                               |
