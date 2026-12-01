@@ -6,6 +6,7 @@
   --dim: #dcdcdc;
   --label: #e4e2dc;
   --font: ui-monospace, Menlo, Consolas, monospace;
+  --shade: #000000;
 }
 
 * {
@@ -28,6 +29,7 @@ body[data-alert='true'] {
   /* Over red the brightest glyph pixel is (157,45,44): only white keeps >= 7:1 there. */
   --dim: #ffffff;
   --label: #ffffff;
+  --shade: #8b0000;
 }
 
 #scene {
@@ -227,7 +229,7 @@ input:focus-visible {
 }
 
 .stat-label {
-  font-size: 0.9rem;
+  font-size: 1rem;
   color: var(--label);
   letter-spacing: 0.08em;
 }
@@ -275,9 +277,13 @@ input:focus-visible {
 
 .footer {
   grid-area: footer;
-  font-size: 0.8rem;
+  font-size: 0.95rem;
   color: var(--label);
   text-align: center;
+}
+
+.footer, .stat-label, .notice {
+  text-shadow: 0 0 4px var(--shade), 0 0 8px var(--shade);
 }
 
 .fatal {
@@ -343,5 +349,9 @@ input:focus-visible {
   .stats {
     grid-template-columns: 1fr;
     align-self: end;
+  }
+
+  .footer {
+    font-size: 0.8rem;
   }
 }
